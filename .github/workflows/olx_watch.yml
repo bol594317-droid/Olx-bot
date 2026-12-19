@@ -1,0 +1,96 @@
+name: OLX Console Watch
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps
+        run: |
+          pip install playwright requests
+          playwright install chromium
+
+      - name: Run checker
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+        run: |
+          python - << 'EOF'
+          import os, json, requests
+          from playwright.sync_api import sync_playwright
+
+          TOKEN = os.environ["BOT_TOKEN"]
+          CHAT_ID = os.environ["CHAT_ID"]
+          STATE_FILE = "seen_ads.json"
+
+          URLS = [
+              "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-xbox-one/?search%5Border%5D=created_at:desc",
+              "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-ps4/?search%5Border%5D=created_at:desc",
+          ]
+
+          seen = set()
+          if os.path.exists(STATE_FILE):
+              with open(STATE_FILE, "r", encoding="utf-8") as f:
+                  seen = set(json.load(f))
+
+          first_run = len(seen) == 0
+          new_items = []
+
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              page = browser.new_page(user_agent="Mozilla/5.0")
+              for url in URLS:
+                  try:
+                      page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                      page.wait_for_selector('[data-cy="l-card"]', timeout=10000)
+                      cards = page.query_selector_all('[data-cy="l-card"]')
+                      for card in cards[:6]:
+                          a = card.query_selector("a")
+                          if not a:
+                              continue
+                          href = a.get_attribute("href") or ""
+                          full = f"https://www.olx.ua{href}" if href.startswith("/") else href
+                          clean = full.split("#")[0].split("?")[0]
+                          if clean and clean not in seen:
+                              seen.add(clean)
+                              title_el = card.query_selector("h6") or card.query_selector("h4")
+                              price_el = card.query_selector('[data-testid="ad-price"]')
+                              title = title_el.inner_text().strip() if title_el else "Оголошення"
+                              price = price_el.inner_text().strip() if price_el else ""
+                              new_items.append((title, price, clean))
+                  except Exception as e:
+                      print("ERR:", url, e)
+              browser.close()
+
+          with open(STATE_FILE, "w", encoding="utf-8") as f:
+              json.dump(list(seen)[-500:], f, ensure_ascii=False)
+
+          if not first_run:
+              for title, price, link in new_items:
+                  msg = f"🔥 <b>Нове на OLX</b>\n{title}\n💰 <b>{price}</b>\n{link}"
+                  requests.post(
+                      f"https://api.telegram.org/bot{TOKEN}/sendMessage",
+                      data={"chat_id": CHAT_ID, "text": msg, "parse_mode": "HTML"},
+                      timeout=10,
+                  )
+          EOF
+
+      - name: Save state
+        run: |
+          git config user.name "bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add seen_ads.json || true
+          git commit -m "update seen ads" || true
+          git push || true
