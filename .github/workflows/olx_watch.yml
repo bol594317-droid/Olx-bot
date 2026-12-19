@@ -1,3 +1,5 @@
+
+
 name: OLX Console Watch
 
 on:
@@ -28,17 +30,52 @@ jobs:
           CHAT_ID: ${{ secrets.CHAT_ID }}
         run: |
           python - << 'EOF'
-          import os, json, requests
+          import os, re, json, requests
           from playwright.sync_api import sync_playwright
 
-          TOKEN = os.environ["BOT_TOKEN"]
-          CHAT_ID = os.environ["CHAT_ID"]
+          TOKEN = os.environ["BOT_TOKEN"].strip()
+          CHAT_ID = os.environ["CHAT_ID"].strip()
           STATE_FILE = "seen_ads.json"
 
           URLS = [
               "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-xbox-one/?search%5Border%5D=created_at:desc",
               "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-ps4/?search%5Border%5D=created_at:desc",
           ]
+
+          ALLOWED_CATEGORIES = ["igry-i-igrovye-pristavki", "pristavki"]
+          INCLUDE_KEYWORDS = [
+              "xbox one", "xbox series", "ps4", "playstation 4", "ps5", "switch"
+          ]
+          EXCLUDE_KEYWORDS = [
+              "акаунт", "аккаунт", "account", "п1", "п2", "п3", "gta 6",
+              "коробка", "диск", "геймпад", "джойстик", "оренда", "прокат"
+          ]
+          MIN_PRICE = 2500
+          MAX_PRICE = 15000
+          ALLOW_NEGOTIABLE = False
+
+          def parse_price(price_text: str):
+              digits = re.sub(r"[^\d]", "", price_text or "")
+              return int(digits) if digits else None
+
+          def matches_filters(title: str, price_text: str, clean_url: str, source_url: str) -> bool:
+              t = (title or "").lower()
+              p_low = (price_text or "").lower()
+              cat_haystack = f"{source_url} {clean_url}".lower()
+
+              if ALLOWED_CATEGORIES and not any(c in cat_haystack for c in ALLOWED_CATEGORIES):
+                  return False
+              if INCLUDE_KEYWORDS and not any(k in t for k in INCLUDE_KEYWORDS):
+                  return False
+              if any(k in t for k in EXCLUDE_KEYWORDS):
+                  return False
+              if ("договірна" in p_low or "договорная" in p_low) and not ALLOW_NEGOTIABLE:
+                  return False
+
+              price = parse_price(price_text)
+              if price is None:
+                  return ALLOW_NEGOTIABLE
+              return MIN_PRICE <= price <= MAX_PRICE
 
           seen = set()
           if os.path.exists(STATE_FILE):
@@ -63,34 +100,30 @@ jobs:
                           href = a.get_attribute("href") or ""
                           full = f"https://www.olx.ua{href}" if href.startswith("/") else href
                           clean = full.split("#")[0].split("?")[0]
+                          title_el = card.query_selector("h6") or card.query_selector("h4")
+                          price_el = card.query_selector('[data-testid="ad-price"]')
+                          title = title_el.inner_text().strip() if title_el else "Оголошення"
+                          price = price_el.inner_text().strip() if price_el else ""
+
+                          if not matches_filters(title, price, clean, url):
+                              continue
+
                           if clean and clean not in seen:
                               seen.add(clean)
-                              title_el = card.query_selector("h6") or card.query_selector("h4")
-                              price_el = card.query_selector('[data-testid="ad-price"]')
-                              title = title_el.inner_text().strip() if title_el else "Оголошення"
-                              price = price_el.inner_text().strip() if price_el else ""
                               new_items.append((title, price, clean))
                   except Exception as e:
                       print("ERR:", url, e)
               browser.close()
 
-          with open(STATE_FILE, "w", encoding="utf-8") as f:
-              json.dump(list(seen)[-500:], f, ensure_ascii=False)
-
-          if not first_run:
+          if not first_run and new_items:
               for title, price, link in new_items:
-                  msg = f"🔥 <b>Нове на OLX</b>\n{title}\n💰 <b>{price}</b>\n{link}"
+                  text = f"🔥 Нове на OLX\n{title}\n💰 {price or 'Без ціни'}\n{link}"
                   requests.post(
                       f"https://api.telegram.org/bot{TOKEN}/sendMessage",
-                      data={"chat_id": CHAT_ID, "text": msg, "parse_mode": "HTML"},
-                      timeout=10,
+                      json={"chat_id": CHAT_ID, "text": text, "disable_web_page_preview": False},
+                      timeout=15,
                   )
-          EOF
 
-      - name: Save state
-        run: |
-          git config user.name "bot"
-          git config user.email "bot@users.noreply.github.com"
-          git add seen_ads.json || true
-          git commit -m "update seen ads" || true
-          git push || true
+          with open(STATE_FILE, "w", encoding="utf-8") as f:
+              json.dump(list(seen)[-500:], f, ensure_ascii=False, indent=2)
+          EOF
