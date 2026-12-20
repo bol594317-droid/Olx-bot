@@ -1,29 +1,96 @@
-{
+
+  {
   "presets": {
     "consoles": {
       "enabled": true,
-      "label": "Консолі",
+      "label": "Консолі до 5000",
       "urls": [
-        "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-xbox-one/?search%5Border%5D=created_at:desc",
-        "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-ps4/?search%5Border%5D=created_at:desc"
+        "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-playstation-4/?search%5Border%5D=created_at:desc&search%5Bfilter_float_price:to%5D=5000",
+        "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-ps4/?search%5Border%5D=created_at:desc&search%5Bfilter_float_price:to%5D=5000",
+        "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-xbox-one/?search%5Border%5D=created_at:desc&search%5Bfilter_float_price:to%5D=5000",
+        "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-xbox-series/?search%5Border%5D=created_at:desc&search%5Bfilter_float_price:to%5D=5000"
       ],
-      "allowed_categories": ["igry-i-igrovye-pristavki", "pristavki"],
-      "include": ["xbox one", "xbox series", "ps4", "playstation 4", "ps5", "switch"],
-      "exclude": ["акаунт", "аккаунт", "account", "п1", "п2", "п3", "магазин", "гарантія"],
-      "min_price": 2500,
-      "max_price": 15000,
+      "allowed_categories": [
+        "igry-i-igrovye-pristavki",
+        "pristavki"
+      ],
+      "include": [
+        "playstation 4",
+        "ps4",
+        "ps4 fat",
+        "ps4 slim",
+        "ps4 pro",
+        "xbox one",
+        "xbox one s",
+        "xbox one x",
+        "xbox series s",
+        "xbox series x"
+      ],
+      "exclude": [
+        "акаунт",
+        "аккаунт",
+        "account",
+        "п1",
+        "п2",
+        "п3",
+        "оренда",
+        "прокат",
+        "коробка",
+        "диск",
+        "геймпад",
+        "джойстик",
+        "кабель",
+        "блок живлення",
+        "не пише",
+        "не пишет",
+        "не робоч",
+        "не рабоч",
+        "нерабоч",
+        "на запчастини",
+        "на запчасти",
+        "під ремонт",
+        "под ремонт",
+        "відновлен",
+        "восстановлен",
+        "розбор",
+        "разбор",
+        "дефект",
+        "злама",
+        "гріється",
+        "греется",
+        "тріщини",
+        "трещины",
+        "забанен",
+        "бан"
+      ],
+      "min_price": 500,
+      "max_price": 5000,
       "allow_negotiable": false
     },
     "lego_sniper": {
-      "enabled": true,
+      "enabled": false,
       "label": "LEGO снайпер",
       "urls": [
         "https://www.olx.ua/uk/detskiy-mir/igrushki/q-lego/?search%5Border%5D=created_at:desc",
         "https://www.olx.ua/uk/list/q-lego-technic/?search%5Border%5D=created_at:desc"
       ],
       "allowed_categories": [],
-      "include": ["lego", "лего", "technic", "star wars", "ninjago", "city"],
-      "exclude": ["інструкція", "коробка", "пуста коробка", "оренда", "прокат", "підробка"],
+      "include": [
+        "lego",
+        "лего",
+        "technic",
+        "star wars",
+        "ninjago",
+        "city"
+      ],
+      "exclude": [
+        "інструкція",
+        "коробка",
+        "пуста коробка",
+        "оренда",
+        "прокат",
+        "підробка"
+      ],
       "min_price": 300,
       "max_price": 8000,
       "allow_negotiable": false
