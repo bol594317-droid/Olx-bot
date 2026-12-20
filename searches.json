@@ -1,14 +1,13 @@
-
-  {
+{
   "presets": {
     "consoles": {
       "enabled": true,
-      "label": "Консолі до 5000",
+      "label": "Консолі 2000–5000",
       "urls": [
-        "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-playstation-4/?search%5Border%5D=created_at:desc&search%5Bfilter_float_price:to%5D=5000",
-        "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-ps4/?search%5Border%5D=created_at:desc&search%5Bfilter_float_price:to%5D=5000",
-        "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-xbox-one/?search%5Border%5D=created_at:desc&search%5Bfilter_float_price:to%5D=5000",
-        "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-xbox-series/?search%5Border%5D=created_at:desc&search%5Bfilter_float_price:to%5D=5000"
+        "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-playstation-4/?search%5Border%5D=created_at:desc&search%5Bfilter_float_price:from%5D=2000&search%5Bfilter_float_price:to%5D=5000",
+        "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-ps4/?search%5Border%5D=created_at:desc&search%5Bfilter_float_price:from%5D=2000&search%5Bfilter_float_price:to%5D=5000",
+        "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-xbox-one/?search%5Border%5D=created_at:desc&search%5Bfilter_float_price:from%5D=2000&search%5Bfilter_float_price:to%5D=5000",
+        "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-xbox-series/?search%5Border%5D=created_at:desc&search%5Bfilter_float_price:from%5D=2000&search%5Bfilter_float_price:to%5D=5000"
       ],
       "allowed_categories": [
         "igry-i-igrovye-pristavki",
@@ -27,6 +26,13 @@
         "xbox series x"
       ],
       "exclude": [
+        "гра ",
+        "ігри",
+        "игры",
+        "игра",
+        "диск",
+        "диски",
+        "blu-ray",
         "акаунт",
         "аккаунт",
         "account",
@@ -36,11 +42,6 @@
         "оренда",
         "прокат",
         "коробка",
-        "диск",
-        "геймпад",
-        "джойстик",
-        "кабель",
-        "блок живлення",
         "не пише",
         "не пишет",
         "не робоч",
@@ -53,17 +54,9 @@
         "відновлен",
         "восстановлен",
         "розбор",
-        "разбор",
-        "дефект",
-        "злама",
-        "гріється",
-        "греется",
-        "тріщини",
-        "трещины",
-        "забанен",
-        "бан"
+        "разбор"
       ],
-      "min_price": 500,
+      "min_price": 2000,
       "max_price": 5000,
       "allow_negotiable": false
     },
@@ -76,23 +69,14 @@
       ],
       "allowed_categories": [],
       "include": [
-        "lego",
-        "лего",
-        "technic",
-        "star wars",
-        "ninjago",
-        "city"
+        
       ],
       "exclude": [
-        "інструкція",
-        "коробка",
-        "пуста коробка",
         "оренда",
-        "прокат",
-        "підробка"
+        "прокат"
       ],
-      "min_price": 300,
-      "max_price": 8000,
+      "min_price": 2000,
+      "max_price": 5000,
       "allow_negotiable": false
     }
   }
