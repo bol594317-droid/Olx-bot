@@ -1,11 +1,12 @@
-
-
 name: OLX Console Watch
 
 on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   check:
@@ -30,100 +31,181 @@ jobs:
           CHAT_ID: ${{ secrets.CHAT_ID }}
         run: |
           python - << 'EOF'
-          import os, re, json, requests
+          import json
+          import os
+          import re
+          import requests
           from playwright.sync_api import sync_playwright
 
           TOKEN = os.environ["BOT_TOKEN"].strip()
           CHAT_ID = os.environ["CHAT_ID"].strip()
+
           STATE_FILE = "seen_ads.json"
+          SEARCHES_FILE = "searches.json"
 
-          URLS = [
-              "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-xbox-one/?search%5Border%5D=created_at:desc",
-              "https://www.olx.ua/uk/elektronika/igry-i-igrovye-pristavki/pristavki/q-ps4/?search%5Border%5D=created_at:desc",
-          ]
+          def load_json(path, default):
+              if not os.path.exists(path):
+                  return default
+              try:
+                  with open(path, "r", encoding="utf-8") as f:
+                      return json.load(f)
+              except Exception:
+                  return default
 
-          ALLOWED_CATEGORIES = ["igry-i-igrovye-pristavki", "pristavki"]
-          INCLUDE_KEYWORDS = [
-              "xbox one", "xbox series", "ps4", "playstation 4", "ps5", "switch"
-          ]
-          EXCLUDE_KEYWORDS = [
-              "акаунт", "аккаунт", "account", "п1", "п2", "п3", "gta 6",
-              "коробка", "диск", "геймпад", "джойстик", "оренда", "прокат"
-          ]
-          MIN_PRICE = 2500
-          MAX_PRICE = 15000
-          ALLOW_NEGOTIABLE = False
+          def save_json(path, data):
+              with open(path, "w", encoding="utf-8") as f:
+                  json.dump(data, f, ensure_ascii=False, indent=2)
 
           def parse_price(price_text: str):
               digits = re.sub(r"[^\d]", "", price_text or "")
               return int(digits) if digits else None
 
-          def matches_filters(title: str, price_text: str, clean_url: str, source_url: str) -> bool:
+          def clean_url(url: str) -> str:
+              return (url or "").split("?")[0].split("#")[0].strip()
+
+          def matches_filters(title: str, price_text: str, ad_url: str, source_url: str, cfg: dict) -> bool:
               t = (title or "").lower()
               p_low = (price_text or "").lower()
-              cat_haystack = f"{source_url} {clean_url}".lower()
+              hay = f"{source_url} {ad_url}".lower()
 
-              if ALLOWED_CATEGORIES and not any(c in cat_haystack for c in ALLOWED_CATEGORIES):
+              allowed_cats = cfg.get("allowed_categories") or []
+              if allowed_cats and not any(str(c).lower() in hay for c in allowed_cats):
                   return False
-              if INCLUDE_KEYWORDS and not any(k in t for k in INCLUDE_KEYWORDS):
+
+              include_kw = cfg.get("include") or []
+              if include_kw and not any(str(k).lower() in t for k in include_kw):
                   return False
-              if any(k in t for k in EXCLUDE_KEYWORDS):
+
+              exclude_kw = cfg.get("exclude") or []
+              if any(str(k).lower() in t for k in exclude_kw):
                   return False
-              if ("договірна" in p_low or "договорная" in p_low) and not ALLOW_NEGOTIABLE:
+
+              allow_neg = bool(cfg.get("allow_negotiable", False))
+              if ("договірна" in p_low or "договорная" in p_low) and not allow_neg:
                   return False
 
               price = parse_price(price_text)
               if price is None:
-                  return ALLOW_NEGOTIABLE
-              return MIN_PRICE <= price <= MAX_PRICE
+                  return allow_neg
 
-          seen = set()
-          if os.path.exists(STATE_FILE):
-              with open(STATE_FILE, "r", encoding="utf-8") as f:
-                  seen = set(json.load(f))
+              min_p = cfg.get("min_price", 0)
+              max_p = cfg.get("max_price", 999999)
+              return min_p <= price <= max_p
 
-          first_run = len(seen) == 0
-          new_items = []
+          def send_tg(text: str):
+              url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
+              r = requests.post(
+                  url,
+                  json={
+                      "chat_id": CHAT_ID,
+                      "text": text,
+                      "disable_web_page_preview": False,
+                  },
+                  timeout=20,
+              )
+              r.raise_for_status()
+
+          state = load_json(STATE_FILE, {"seen": []})
+          seen = set(state.get("seen", []))
+
+          searches = load_json(SEARCHES_FILE, {"presets": {}})
+          presets = searches.get("presets", {})
+
+          active_presets = [
+              (key, cfg)
+              for key, cfg in presets.items()
+              if isinstance(cfg, dict) and cfg.get("enabled", True)
+          ]
+
+          if not active_presets:
+              print("No enabled presets in searches.json")
+              raise SystemExit(0)
+
+          new_matches = []
 
           with sync_playwright() as p:
               browser = p.chromium.launch(headless=True)
-              page = browser.new_page(user_agent="Mozilla/5.0")
-              for url in URLS:
-                  try:
-                      page.goto(url, wait_until="domcontentloaded", timeout=30000)
-                      page.wait_for_selector('[data-cy="l-card"]', timeout=10000)
-                      cards = page.query_selector_all('[data-cy="l-card"]')
-                      for card in cards[:6]:
-                          a = card.query_selector("a")
-                          if not a:
-                              continue
-                          href = a.get_attribute("href") or ""
-                          full = f"https://www.olx.ua{href}" if href.startswith("/") else href
-                          clean = full.split("#")[0].split("?")[0]
-                          title_el = card.query_selector("h6") or card.query_selector("h4")
-                          price_el = card.query_selector('[data-testid="ad-price"]')
-                          title = title_el.inner_text().strip() if title_el else "Оголошення"
-                          price = price_el.inner_text().strip() if price_el else ""
+              context = browser.new_context(
+                  user_agent=(
+                      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                      "AppleWebKit/537.36 (KHTML, like Gecko) "
+                      "Chrome/124.0.0.0 Safari/537.36"
+                  ),
+                  locale="uk-UA",
+              )
+              page = context.new_page()
 
-                          if not matches_filters(title, price, clean, url):
-                              continue
+              for key, cfg in active_presets:
+                  label = cfg.get("label", key)
+                  urls = cfg.get("urls") or []
 
-                          if clean and clean not in seen:
-                              seen.add(clean)
-                              new_items.append((title, price, clean))
-                  except Exception as e:
-                      print("ERR:", url, e)
+                  for src_url in urls:
+                      try:
+                          page.goto(src_url, wait_until="domcontentloaded", timeout=45000)
+                          page.wait_for_timeout(3000)
+                      except Exception as e:
+                          print(f"[{label}] Failed to open {src_url}: {e}")
+                          continue
+
+                      cards = page.locator('[data-cy="l-card"]')
+                      count = cards.count()
+                      print(f"[{label}] {src_url} -> {count} cards")
+
+                      for i in range(min(count, 25)):
+                          card = cards.nth(i)
+                          try:
+                              link_el = card.locator("a").first
+                              href = link_el.get_attribute("href") or ""
+                              if not href:
+                                  continue
+                              if href.startswith("/"):
+                                  ad_url = "https://www.olx.ua" + href
+                              else:
+                                  ad_url = href
+                              ad_url = clean_url(ad_url)
+
+                              title_el = card.locator('[data-cy="ad-card-title"], h4, h6').first
+                              title = (title_el.inner_text() or "").strip()
+
+                              price_el = card.locator('[data-testid="ad-price"]').first
+                              price_text = (price_el.inner_text() or "").strip() if price_el.count() else ""
+
+                              if not title or not ad_url:
+                                  continue
+
+                              uid = f"{key}:{ad_url}"
+                              if uid in seen or ad_url in seen:
+                                  continue
+
+                              if matches_filters(title, price_text, ad_url, src_url, cfg):
+                                  seen.add(uid)
+                                  new_matches.append((label, title, price_text or "ціна не вказана", ad_url))
+                          except Exception as e:
+                              print(f"[{label}] Card error: {e}")
+
               browser.close()
 
-          if not first_run and new_items:
-              for title, price, link in new_items:
-                  text = f"🔥 Нове на OLX\n{title}\n💰 {price or 'Без ціни'}\n{link}"
-                  requests.post(
-                      f"https://api.telegram.org/bot{TOKEN}/sendMessage",
-                      json={"chat_id": CHAT_ID, "text": text, "disable_web_page_preview": False},
-                      timeout=15,
-                  )
+          for label, title, price_text, ad_url in new_matches[:15]:
+              msg = f"🎯 [{label}]\n{title}\n💰 {price_text}\n🔗 {ad_url}"
+              send_tg(msg)
 
-          with open(STATE_FILE, "w", encoding="utf-8") as f:
-              json.dump(list(seen)[-500:], f, ensure_ascii=False, indent=2)
+          state["seen"] = list(seen)[-2000:]
+          save_json(STATE_FILE, state)
+          print(f"Sent {len(new_matches)} new notifications.")
           EOF
+
+      - name: Commit updated seen_ads.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add seen_ads.json
+          if ! git diff --staged --quiet; then
+            git commit -m "Update seen_ads.json"
+            git push
+          fi
+
+
+
+  
+
+          
